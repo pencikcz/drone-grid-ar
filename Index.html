@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Drone Grid AR – Krok 1</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111;
+      color: #fff;
+    }
+    #ui {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px;
+    }
+    #status {
+      background: rgba(0, 0, 0, 0.65);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      max-width: 92vw;
+    }
+    #start-btn {
+      pointer-events: auto;
+      align-self: center;
+      margin-bottom: 24px;
+      padding: 14px 24px;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      background: #00c853;
+      color: #08150c;
+      cursor: pointer;
+    }
+    #start-btn:disabled {
+      background: #555;
+      color: #aaa;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="status">Kontroluji podporu WebXR AR...</div>
+    <button id="start-btn" disabled>Spustit AR kameru</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+
+    const statusEl = document.getElementById('status');
+    const startBtn = document.getElementById('start-btn');
+
+    let xrSession = null;
+    let referenceSpace = null;
+    let viewerSpace = null;
+    let hitTestSource = null;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    // Jednoduchý zaměřovací kroužek na zem
+    const ringGeo = new THREE.RingGeometry(0.14, 0.19, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide });
+    const reticle = new THREE.Mesh(ringGeo, ringMat);
+    reticle.matrixAutoUpdate = false;
+    reticle.visible = false;
+    scene.add(reticle);
+
+    async function checkSupport() {
+      if (!navigator.xr) {
+        statusEl.textContent = 'WebXR není v tomto prohlížeči dostupné (zkus Chrome na Androidu s ARCore).';
+        return;
+      }
+      const supported = await navigator.xr.isSessionSupported('immersive-ar');
+      if (supported) {
+        statusEl.textContent = 'AR je podporované. Klepni na tlačítko a chvilku pomalu posouvej mobilem po zemi.';
+        startBtn.disabled = false;
+      } else {
+        statusEl.textContent = 'Režim immersive-ar není podporován (zkontroluj Google Play Services pro AR / Chrome).';
+      }
+    }
+
+    async function startAR() {
+      if (xrSession) return;
+
+      xrSession = await navigator.xr.requestSession('immersive-ar', {
+        requiredFeatures: ['hit-test'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: document.getElementById('ui') }
+      });
+
+      renderer.xr.setReferenceSpaceType('local');
+      await renderer.xr.setSession(xrSession);
+
+      referenceSpace = await xrSession.requestReferenceSpace('local');
+      viewerSpace = await xrSession.requestReferenceSpace('viewer');
+      hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+
+      startBtn.style.display = 'none';
+      statusEl.textContent = 'Hledám povrch... Pomalu pohybuj kamerou po podlaze nebo trávě.';
+
+      xrSession.addEventListener('end', () => {
+        xrSession = null;
+        hitTestSource = null;
+        reticle.visible = false;
+        startBtn.style.display = 'block';
+        statusEl.textContent = 'AR relace ukončena.';
+      });
+
+      renderer.setAnimationLoop((timestamp, frame) => {
+        if (frame && hitTestSource && referenceSpace) {
+          const hitTestResults = frame.getHitTestResults(hitTestSource);
+          if (hitTestResults.length > 0) {
+            const pose = hitTestResults[0].getPose(referenceSpace);
+            if (pose) {
+              reticle.visible = true;
+              reticle.matrix.fromArray(pose.transform.matrix);
+              statusEl.textContent = 'Povrch zachycen – zelený kroužek ukazuje bod na zemi.';
+            }
+          } else {
+            reticle.visible = false;
+            statusEl.textContent = 'Zatím nevidím rovinu – pomalu pohneš mobilem do stran.';
+          }
+        }
+        renderer.render(scene, camera);
+      });
+    }
+
+    startBtn.addEventListener('click', () => {
+      startAR().catch((err) => {
+        statusEl.textContent = 'Chyba při spuštění AR: ' + err.message;
+      });
+    });
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    checkSupport();
+  </script>
+</body>
+</html>
