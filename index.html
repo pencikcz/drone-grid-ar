@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Drone Grid AR – Krok 1</title>
+  <title>Drone Grid AR – Krok 2</title>
   <style>
     body {
       margin: 0;
@@ -23,37 +23,52 @@
       z-index: 10;
     }
     #status {
-      background: rgba(0, 0, 0, 0.65);
+      background: rgba(0, 0, 0, 0.72);
       padding: 10px 14px;
       border-radius: 10px;
       font-size: 14px;
       line-height: 1.4;
       max-width: 92vw;
     }
-    #start-btn {
-      pointer-events: auto;
-      align-self: center;
+    #controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
       margin-bottom: 24px;
-      padding: 14px 24px;
-      font-size: 16px;
+      pointer-events: none;
+    }
+    button {
+      pointer-events: auto;
+      padding: 14px 20px;
+      font-size: 15px;
       font-weight: 600;
       border: none;
       border-radius: 12px;
+      cursor: pointer;
+    }
+    #start-btn {
       background: #00c853;
       color: #08150c;
-      cursor: pointer;
     }
     #start-btn:disabled {
       background: #555;
       color: #aaa;
       cursor: not-allowed;
     }
+    #reset-btn {
+      background: #ff5252;
+      color: #fff;
+      display: none;
+    }
   </style>
 </head>
 <body>
   <div id="ui">
     <div id="status">Kontroluji podporu WebXR AR...</div>
-    <button id="start-btn" disabled>Spustit AR kameru</button>
+    <div id="controls">
+      <button id="start-btn" disabled>Spustit AR kameru</button>
+      <button id="reset-btn">Reset bodů</button>
+    </div>
   </div>
 
   <script type="module">
@@ -61,6 +76,11 @@
 
     const statusEl = document.getElementById('status');
     const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    const GRID_COLS = 10;
+    const GRID_ROWS = 10;
+    const SPACING_M = 1.0;
 
     let xrSession = null;
     let referenceSpace = null;
@@ -76,8 +96,8 @@
     renderer.xr.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    // Jednoduchý zaměřovací kroužek na zem
-    const ringGeo = new THREE.RingGeometry(0.14, 0.19, 32);
+    // Zaměřovací kroužek
+    const ringGeo = new THREE.RingGeometry(0.13, 0.18, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide });
     const reticle = new THREE.Mesh(ringGeo, ringMat);
@@ -85,17 +105,133 @@
     reticle.visible = false;
     scene.add(reticle);
 
+    // Značky 3 bodů (roh, směr X, směr Y) a skupina pro mřížku
+    const markersGroup = new THREE.Group();
+    const gridGroup = new THREE.Group();
+    scene.add(markersGroup);
+    scene.add(gridGroup);
+
+    const points = []; // max 3 THREE.Vector3
+    let reticleVisible = false;
+    const reticlePos = new THREE.Vector3();
+
+    function updateStatusText() {
+      if (!xrSession) return;
+      if (points.length === 0) {
+        statusEl.textContent = reticleVisible
+          ? '1/3: Zaměř ROH mřížky a klepni na obrazovku.'
+          : '1/3: Hledám zem – pomalu posouvej mobilem.';
+      } else if (points.length === 1) {
+        statusEl.textContent = reticleVisible
+          ? '2/3: Zaměř SMĚR prvního ramene (osa X) a klepni.'
+          : '2/3: Roh uložen. Namiř po směru prvního ramene.';
+      } else if (points.length === 2) {
+        statusEl.textContent = reticleVisible
+          ? '3/3: Zaměř SMĚR druhého ramene (osa Y) a klepni.'
+          : '3/3: Osa X nastavena. Namiř po směru druhého ramene.';
+      } else {
+        statusEl.textContent = `Mřížka ${GRID_COLS}×${GRID_ROWS} (po ${SPACING_M} m) zobrazena. Klepnutím na Reset začneš znovu.`;
+      }
+    }
+
+    function addMarker(pos, colorHex) {
+      const geo = new THREE.CylinderGeometry(0.08, 0.08, 0.03, 20);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos);
+      markersGroup.add(mesh);
+    }
+
+    function buildGrid() {
+      gridGroup.clear();
+      if (points.length < 3) return;
+
+      const p0 = points[0];
+      const p1 = points[1];
+      const p2 = points[2];
+
+      const dirX = new THREE.Vector3().subVectors(p1, p0);
+      dirX.y = 0;
+      if (dirX.lengthSq() < 0.0001) return;
+      dirX.normalize();
+
+      const dirY = new THREE.Vector3().subVectors(p2, p0);
+      dirY.y = 0;
+      if (dirY.lengthSq() < 0.0001) return;
+      dirY.normalize();
+
+      // Vykreslení bodů mřížky (1m rozestupy)
+      const dotGeo = new THREE.CircleGeometry(0.06, 12);
+      dotGeo.rotateX(-Math.PI / 2);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6, side: THREE.DoubleSide });
+
+      for (let ix = 0; ix < GRID_COLS; ix++) {
+        for (let iy = 0; iy < GRID_ROWS; iy++) {
+          const pos = new THREE.Vector3()
+            .copy(p0)
+            .addScaledVector(dirX, ix * SPACING_M)
+            .addScaledVector(dirY, iy * SPACING_M);
+          pos.y = p0.y + 0.005;
+
+          const dot = new THREE.Mesh(dotGeo, dotMat);
+          dot.position.copy(pos);
+          gridGroup.add(dot);
+        }
+      }
+
+      // Orientační čáry podél os X a Y
+      const linePointsX = [
+        p0.clone().add(new THREE.Vector3(0, 0.01, 0)),
+        p0.clone().addScaledVector(dirX, (GRID_COLS - 1) * SPACING_M).add(new THREE.Vector3(0, 0.01, 0))
+      ];
+      const lineGeoX = new THREE.BufferGeometry().setFromPoints(linePointsX);
+      const lineMatX = new THREE.LineBasicMaterial({ color: 0x00e676 });
+      gridGroup.add(new THREE.Line(lineGeoX, lineMatX));
+
+      const linePointsY = [
+        p0.clone().add(new THREE.Vector3(0, 0.01, 0)),
+        p0.clone().addScaledVector(dirY, (GRID_ROWS - 1) * SPACING_M).add(new THREE.Vector3(0, 0.01, 0))
+      ];
+      const lineGeoY = new THREE.BufferGeometry().setFromPoints(linePointsY);
+      const lineMatY = new THREE.LineBasicMaterial({ color: 0xffab00 });
+      gridGroup.add(new THREE.Line(lineGeoY, lineMatY));
+    }
+
+    function resetPoints() {
+      points.length = 0;
+      markersGroup.clear();
+      gridGroup.clear();
+      updateStatusText();
+    }
+
+    function handleScreenTap(event) {
+      // Ignoruj kliknutí na tlačítko
+      if (event.target && event.target.tagName === 'BUTTON') return;
+      if (!xrSession || !reticleVisible || points.length >= 3) return;
+
+      const pt = reticlePos.clone();
+      points.push(pt);
+
+      const colors = [0x00ff88, 0x00e676, 0xffab00];
+      addMarker(pt, colors[points.length - 1]);
+
+      if (points.length === 3) {
+        buildGrid();
+      }
+      updateStatusText();
+    }
+
     async function checkSupport() {
       if (!navigator.xr) {
-        statusEl.textContent = 'WebXR není v tomto prohlížeči dostupné (zkus Chrome na Androidu s ARCore).';
+        statusEl.textContent = 'WebXR není v tomto prohlížeči dostupné.';
         return;
       }
       const supported = await navigator.xr.isSessionSupported('immersive-ar');
       if (supported) {
-        statusEl.textContent = 'AR je podporované. Klepni na tlačítko a chvilku pomalu posouvej mobilem po zemi.';
+        statusEl.textContent = 'AR je připravené. Klepni na Spustit AR kameru.';
         startBtn.disabled = false;
       } else {
-        statusEl.textContent = 'Režim immersive-ar není podporován (zkontroluj Google Play Services pro AR / Chrome).';
+        statusEl.textContent = 'Režim immersive-ar není podporován.';
       }
     }
 
@@ -117,13 +253,19 @@
       }
 
       startBtn.style.display = 'none';
-      statusEl.textContent = 'Hledám povrch... Pomalu pohybuj kamerou po podlaze nebo trávě.';
+      resetBtn.style.display = 'inline-block';
+      resetPoints();
+
+      document.addEventListener('click', handleScreenTap);
 
       xrSession.addEventListener('end', () => {
+        document.removeEventListener('click', handleScreenTap);
         xrSession = null;
         hitTestSource = null;
         reticle.visible = false;
-        startBtn.style.display = 'block';
+        reticleVisible = false;
+        startBtn.style.display = 'inline-block';
+        resetBtn.style.display = 'none';
         statusEl.textContent = 'AR relace ukončena.';
       });
 
@@ -134,13 +276,15 @@
             const pose = hitTestResults[0].getPose(referenceSpace);
             if (pose) {
               reticle.visible = true;
+              reticleVisible = true;
               reticle.matrix.fromArray(pose.transform.matrix);
-              statusEl.textContent = 'Povrch zachycen – zelený kroužek ukazuje bod na zemi.';
+              reticlePos.setFromMatrixPosition(reticle.matrix);
             }
           } else {
             reticle.visible = false;
-            statusEl.textContent = 'Zatím nevidím rovinu – pomalu pohneš mobilem do stran.';
+            reticleVisible = false;
           }
+          updateStatusText();
         }
         renderer.render(scene, camera);
       });
@@ -150,6 +294,11 @@
       startAR().catch((err) => {
         statusEl.textContent = 'Chyba při spuštění AR: ' + err.message;
       });
+    });
+
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetPoints();
     });
 
     window.addEventListener('resize', () => {
