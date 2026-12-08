@@ -20,6 +20,7 @@
       flex-direction: column;
       justify-content: space-between;
       padding: 16px;
+      z-index: 10;
     }
     #status {
       background: rgba(0, 0, 0, 0.65);
@@ -102,9 +103,7 @@
       if (xrSession) return;
 
       xrSession = await navigator.xr.requestSession('immersive-ar', {
-        requiredFeatures: ['hit-test'],
-        optionalFeatures: ['dom-overlay'],
-        domOverlay: { root: document.getElementById('ui') }
+        optionalFeatures: ['hit-test', 'local-floor']
       });
 
       renderer.xr.setReferenceSpaceType('local');
@@ -112,7 +111,10 @@
 
       referenceSpace = await xrSession.requestReferenceSpace('local');
       viewerSpace = await xrSession.requestReferenceSpace('viewer');
-      hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+
+      if (typeof xrSession.requestHitTestSource === 'function') {
+        hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+      }
 
       startBtn.style.display = 'none';
       statusEl.textContent = 'Hledám povrch... Pomalu pohybuj kamerou po podlaze nebo trávě.';
