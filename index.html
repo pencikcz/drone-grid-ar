@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Drone Grid AR – Nastavitelný grid</title>
+  <title>Drone Grid AR – Pravý úhel 90°</title>
   <style>
     body {
       margin: 0;
@@ -46,7 +46,7 @@
     }
     #grid-config {
       pointer-events: auto;
-      background: rgba(15, 18, 22, 0.86);
+      background: rgba(15, 18, 22, 0.88);
       backdrop-filter: blur(6px);
       padding: 10px 14px;
       border-radius: 12px;
@@ -83,6 +83,7 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      cursor: pointer;
     }
     .step-btn:active {
       background: #3e4856;
@@ -92,6 +93,20 @@
       text-align: center;
       font-variant-numeric: tabular-nums;
       font-size: 15px;
+    }
+    #ortho-btn {
+      padding: 8px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #00b0ff;
+      color: #05131a;
+      cursor: pointer;
+    }
+    #ortho-btn.off {
+      background: #2a313b;
+      color: #cfd8dc;
     }
     #total-info {
       font-size: 13px;
@@ -149,7 +164,8 @@
           <span class="val-box" id="rows-val">10</span>
           <button class="step-btn" id="y-plus" type="button">+</button>
         </div>
-        <div id="total-info">100 bodů · 9×9 m · krok 1 m</div>
+        <button id="ortho-btn" type="button">Pravý úhel 90°: ZAP</button>
+        <div id="total-info">100 dronů · 9×9 m · rozestup 1 m</div>
       </div>
 
       <div id="controls">
@@ -165,6 +181,7 @@
     const statusEl = document.getElementById('status');
     const startBtn = document.getElementById('start-btn');
     const resetBtn = document.getElementById('reset-btn');
+    const orthoBtn = document.getElementById('ortho-btn');
     const uiRoot = document.getElementById('ui');
 
     const colsValEl = document.getElementById('cols-val');
@@ -173,6 +190,7 @@
 
     let gridCols = 10;
     let gridRows = 10;
+    let forceOrtho90 = true;
     const SPACING_M = 1.0;
 
     let xrSession = null;
@@ -207,6 +225,16 @@
     let reticleVisible = false;
     const reticlePos = new THREE.Vector3();
 
+    function updateOrthoButtonUI() {
+      if (forceOrtho90) {
+        orthoBtn.textContent = 'Pravý úhel 90°: ZAP';
+        orthoBtn.classList.remove('off');
+      } else {
+        orthoBtn.textContent = 'Pravý úhel 90°: VYP';
+        orthoBtn.classList.add('off');
+      }
+    }
+
     function updateConfigUI() {
       colsValEl.textContent = String(gridCols);
       rowsValEl.textContent = String(gridRows);
@@ -234,6 +262,16 @@
     document.getElementById('y-minus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', -1); });
     document.getElementById('y-plus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', 1); });
 
+    orthoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      forceOrtho90 = !forceOrtho90;
+      updateOrthoButtonUI();
+      if (points.length === 3) {
+        buildGrid();
+        updateStatusText();
+      }
+    });
+
     function updateStatusText() {
       if (!xrSession) return;
       if (points.length === 0) {
@@ -249,11 +287,12 @@
       } else if (points.length === 2) {
         statusEl.style.borderLeftColor = '#ffab00';
         statusEl.textContent = reticleVisible
-          ? '3/3: Zaměř směr OSY Y (oranžová) a klepni na displej.'
-          : '3/3: OSA X uložena. Namiř po směru OSY Y a klepni.';
+          ? '3/3: Klepni na stranu OSY Y (oranžová) – úhel se srovná na 90°.'
+          : '3/3: OSA X uložena. Klepni na stranu, kam má jít OSA Y.';
       } else {
+        const modeLabel = forceOrtho90 ? '90° kolmice' : 'volný úhel';
         statusEl.style.borderLeftColor = '#29b6f6';
-        statusEl.textContent = `Hotovo: mřížka ${gridCols}×${gridRows} (${gridCols * gridRows} pozic). Rozměr můžeš měnit i teď dole.`;
+        statusEl.textContent = `Hotovo: ${gridCols}×${gridRows} (${gridCols * gridRows} pozic) · ${modeLabel}.`;
       }
     }
 
@@ -299,23 +338,38 @@
       markersGroup.add(sprite);
     }
 
+    function computeAxes(p0, p1, p2) {
+      const dirX = new THREE.Vector3().subVectors(p1, p0);
+      dirX.y = 0;
+      if (dirX.lengthSq() < 0.0001) return null;
+      dirX.normalize();
+
+      const rawY = new THREE.Vector3().subVectors(p2, p0);
+      rawY.y = 0;
+      if (rawY.lengthSq() < 0.0001) return null;
+
+      let dirY;
+      if (forceOrtho90) {
+        // Vezmeme kolmici na dirX ve vodorovné rovině (vlevo / vpravo od osy X)
+        const perpA = new THREE.Vector3(-dirX.z, 0, dirX.x).normalize();
+        const perpB = new THREE.Vector3(dirX.z, 0, -dirX.x).normalize();
+        dirY = rawY.dot(perpA) >= rawY.dot(perpB) ? perpA : perpB;
+      } else {
+        dirY = rawY.clone().normalize();
+      }
+
+      return { dirX, dirY };
+    }
+
     function buildGrid() {
       gridGroup.clear();
       if (points.length < 3) return;
 
+      const axes = computeAxes(points[0], points[1], points[2]);
+      if (!axes) return;
+
+      const { dirX, dirY } = axes;
       const p0 = points[0];
-      const p1 = points[1];
-      const p2 = points[2];
-
-      const dirX = new THREE.Vector3().subVectors(p1, p0);
-      dirX.y = 0;
-      if (dirX.lengthSq() < 0.0001) return;
-      dirX.normalize();
-
-      const dirY = new THREE.Vector3().subVectors(p2, p0);
-      dirY.y = 0;
-      if (dirY.lengthSq() < 0.0001) return;
-      dirY.normalize();
 
       const dotGeo = new THREE.CircleGeometry(0.065, 14);
       dotGeo.rotateX(-Math.PI / 2);
@@ -350,7 +404,7 @@
         new THREE.LineBasicMaterial({ color: 0x00e676 })
       ));
 
-      // Oranžová vodicí čára osy Y
+      // Oranžová vodicí čára osy Y (srovnaná na 90°, pokud je zapnuto)
       const linePointsY = [
         p0.clone().add(new THREE.Vector3(0, 0.012, 0)),
         p0.clone().addScaledVector(dirY, maxY).add(new THREE.Vector3(0, 0.012, 0))
@@ -360,7 +414,7 @@
         new THREE.LineBasicMaterial({ color: 0xffab00 })
       ));
 
-      // Obrysové čáry pro lepší představu celého obdélníku v terénu
+      // Obrysové čáry celého obdélníku
       if (gridCols > 1 && gridRows > 1) {
         const c10 = p0.clone().addScaledVector(dirX, (gridCols - 1) * SPACING_M).add(new THREE.Vector3(0, 0.012, 0));
         const c01 = p0.clone().addScaledVector(dirY, (gridRows - 1) * SPACING_M).add(new THREE.Vector3(0, 0.012, 0));
@@ -493,6 +547,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
+    updateOrthoButtonUI();
     updateConfigUI();
     checkSupport();
   </script>
