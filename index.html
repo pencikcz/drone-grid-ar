@@ -20,10 +20,10 @@
       flex-direction: column;
       justify-content: space-between;
       padding: 16px;
-      z-index: 10;
+      z-index: 9999;
     }
     #status {
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.78);
       padding: 10px 14px;
       border-radius: 10px;
       font-size: 14px;
@@ -77,6 +77,7 @@
     const statusEl = document.getElementById('status');
     const startBtn = document.getElementById('start-btn');
     const resetBtn = document.getElementById('reset-btn');
+    const uiRoot = document.getElementById('ui');
 
     const GRID_COLS = 10;
     const GRID_ROWS = 10;
@@ -96,7 +97,6 @@
     renderer.xr.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    // Zaměřovací kroužek
     const ringGeo = new THREE.RingGeometry(0.13, 0.18, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide });
@@ -105,13 +105,12 @@
     reticle.visible = false;
     scene.add(reticle);
 
-    // Značky 3 bodů (roh, směr X, směr Y) a skupina pro mřížku
     const markersGroup = new THREE.Group();
     const gridGroup = new THREE.Group();
     scene.add(markersGroup);
     scene.add(gridGroup);
 
-    const points = []; // max 3 THREE.Vector3
+    const points = [];
     let reticleVisible = false;
     const reticlePos = new THREE.Vector3();
 
@@ -119,18 +118,18 @@
       if (!xrSession) return;
       if (points.length === 0) {
         statusEl.textContent = reticleVisible
-          ? '1/3: Zaměř ROH mřížky a klepni na obrazovku.'
-          : '1/3: Hledám zem – pomalu posouvej mobilem.';
+          ? '1/3: Zaměř ROH mřížky a klepni na displej.'
+          : '1/3: Hledám zem – pomalu posouvej mobilem (nebo klepni pro uložení bodu).';
       } else if (points.length === 1) {
         statusEl.textContent = reticleVisible
           ? '2/3: Zaměř SMĚR prvního ramene (osa X) a klepni.'
-          : '2/3: Roh uložen. Namiř po směru prvního ramene.';
+          : '2/3: Roh uložen. Namiř po směru osy X a klepni.';
       } else if (points.length === 2) {
         statusEl.textContent = reticleVisible
           ? '3/3: Zaměř SMĚR druhého ramene (osa Y) a klepni.'
-          : '3/3: Osa X nastavena. Namiř po směru druhého ramene.';
+          : '3/3: Osa X uložena. Namiř po směru osy Y a klepni.';
       } else {
-        statusEl.textContent = `Mřížka ${GRID_COLS}×${GRID_ROWS} (po ${SPACING_M} m) zobrazena. Klepnutím na Reset začneš znovu.`;
+        statusEl.textContent = `Mřížka ${GRID_COLS}×${GRID_ROWS} (po ${SPACING_M} m) hotová. Reset smaže body.`;
       }
     }
 
@@ -160,7 +159,6 @@
       if (dirY.lengthSq() < 0.0001) return;
       dirY.normalize();
 
-      // Vykreslení bodů mřížky (1m rozestupy)
       const dotGeo = new THREE.CircleGeometry(0.06, 12);
       dotGeo.rotateX(-Math.PI / 2);
       const dotMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6, side: THREE.DoubleSide });
@@ -179,22 +177,23 @@
         }
       }
 
-      // Orientační čáry podél os X a Y
       const linePointsX = [
         p0.clone().add(new THREE.Vector3(0, 0.01, 0)),
         p0.clone().addScaledVector(dirX, (GRID_COLS - 1) * SPACING_M).add(new THREE.Vector3(0, 0.01, 0))
       ];
-      const lineGeoX = new THREE.BufferGeometry().setFromPoints(linePointsX);
-      const lineMatX = new THREE.LineBasicMaterial({ color: 0x00e676 });
-      gridGroup.add(new THREE.Line(lineGeoX, lineMatX));
+      gridGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(linePointsX),
+        new THREE.LineBasicMaterial({ color: 0x00e676 })
+      ));
 
       const linePointsY = [
         p0.clone().add(new THREE.Vector3(0, 0.01, 0)),
         p0.clone().addScaledVector(dirY, (GRID_ROWS - 1) * SPACING_M).add(new THREE.Vector3(0, 0.01, 0))
       ];
-      const lineGeoY = new THREE.BufferGeometry().setFromPoints(linePointsY);
-      const lineMatY = new THREE.LineBasicMaterial({ color: 0xffab00 });
-      gridGroup.add(new THREE.Line(lineGeoY, lineMatY));
+      gridGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(linePointsY),
+        new THREE.LineBasicMaterial({ color: 0xffab00 })
+      ));
     }
 
     function resetPoints() {
@@ -204,14 +203,17 @@
       updateStatusText();
     }
 
-    function handleScreenTap(event) {
-      // Ignoruj kliknutí na tlačítko
-      if (event.target && event.target.tagName === 'BUTTON') return;
-      if (!xrSession || !reticleVisible || points.length >= 3) return;
+    function placePointFromCurrentState() {
+      if (!xrSession || points.length >= 3) return;
 
-      const pt = reticlePos.clone();
+      let pt;
+      if (reticleVisible) {
+        pt = reticlePos.clone();
+      } else {
+        pt = new THREE.Vector3(0, -0.5, -1.5).applyMatrix4(camera.matrixWorld);
+      }
+
       points.push(pt);
-
       const colors = [0x00ff88, 0x00e676, 0xffab00];
       addMarker(pt, colors[points.length - 1]);
 
@@ -239,7 +241,8 @@
       if (xrSession) return;
 
       xrSession = await navigator.xr.requestSession('immersive-ar', {
-        optionalFeatures: ['hit-test', 'local-floor']
+        optionalFeatures: ['hit-test', 'local-floor', 'dom-overlay'],
+        domOverlay: { root: uiRoot }
       });
 
       renderer.xr.setReferenceSpaceType('local');
@@ -256,10 +259,10 @@
       resetBtn.style.display = 'inline-block';
       resetPoints();
 
-      document.addEventListener('click', handleScreenTap);
+      xrSession.addEventListener('select', placePointFromCurrentState);
 
       xrSession.addEventListener('end', () => {
-        document.removeEventListener('click', handleScreenTap);
+        xrSession.removeEventListener('select', placePointFromCurrentState);
         xrSession = null;
         hitTestSource = null;
         reticle.visible = false;
