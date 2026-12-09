@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Drone Grid AR – Test UI & Magnetometr</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111;
+      color: #fff;
+    }
+    #ui {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px;
+      z-index: 9999;
+    }
+    #top-bar {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 100%;
+    }
+    .info-strip {
+      background: rgba(12, 15, 19, 0.86);
+      backdrop-filter: blur(6px);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.35;
+      border-left: 4px solid #00e676;
+    }
+    #mag-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(12, 15, 19, 0.86);
+      backdrop-filter: blur(6px);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      border-left: 4px solid #64b5f6;
+      font-variant-numeric: tabular-nums;
+    }
+    .mag-ok { border-left-color: #00e676 !important; color: #b9f6ca; }
+    .mag-warn { border-left-color: #ffab00 !important; color: #ffe57f; }
+    .mag-alert { border-left-color: #ff5252 !important; color: #ff8a80; }
+    .mag-na { border-left-color: #90a4ae !important; color: #cfd8dc; }
+
+    #bottom-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      pointer-events: none;
+    }
+    .drawer {
+      display: none;
+      pointer-events: auto;
+      background: rgba(15, 18, 22, 0.92);
+      backdrop-filter: blur(6px);
+      padding: 9px 11px;
+      border-radius: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      max-width: 96vw;
+    }
+    .drawer.open {
+      display: flex;
+    }
+    .axis-control {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .label-x { color: #00e676; }
+    .label-y { color: #ffab00; }
+    .step-btn {
+      min-width: 34px;
+      height: 34px;
+      padding: 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      border-radius: 8px;
+      background: #2a313b;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .step-btn:active { background: #3e4856; }
+    .val-box {
+      min-width: 28px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .mini-toggle {
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #00b0ff;
+      color: #05131a;
+      cursor: pointer;
+    }
+    .mini-toggle.off {
+      background: #2a313b;
+      color: #cfd8dc;
+    }
+    #total-info {
+      width: 100%;
+      text-align: center;
+      font-size: 12px;
+      color: #cfd8dc;
+      font-variant-numeric: tabular-nums;
+    }
+    #main-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      pointer-events: none;
+    }
+    button.bar-btn {
+      pointer-events: auto;
+      padding: 11px 14px;
+      font-size: 14px;
+      font-weight: 600;
+      border: none;
+      border-radius: 11px;
+      cursor: pointer;
+      background: #262d37;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    button.bar-btn.active {
+      background: #1565c0;
+      border-color: #64b5f6;
+    }
+    #start-btn {
+      background: #00c853;
+      color: #08150c;
+      border: none;
+    }
+    #start-btn:disabled {
+      background: #555;
+      color: #aaa;
+      cursor: not-allowed;
+    }
+    #reset-btn {
+      background: #d32f2f;
+      color: #fff;
+      border: none;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="top-bar">
+      <div id="status" class="info-strip">Kontroluji podporu WebXR AR...</div>
+      <div id="mag-strip" class="mag-na">
+        <span id="mag-text">Magnetometr: inicializuji...</span>
+        <span id="mag-delta"></span>
+      </div>
+    </div>
+
+    <div id="bottom-panel">
+      <!-- Panel 1: Rozměry a kolmice -->
+      <div id="drawer-grid" class="drawer">
+        <div class="axis-control">
+          <span class="label-x">X:</span>
+          <button class="step-btn" id="x-minus" type="button">−</button>
+          <span class="val-box" id="cols-val">10</span>
+          <button class="step-btn" id="x-plus" type="button">+</button>
+        </div>
+        <div class="axis-control">
+          <span class="label-y">Y:</span>
+          <button class="step-btn" id="y-minus" type="button">−</button>
+          <span class="val-box" id="rows-val">10</span>
+          <button class="step-btn" id="y-plus" type="button">+</button>
+        </div>
+        <button id="ortho-btn" class="mini-toggle" type="button">90°: ZAP</button>
+        <div id="total-info">100 dronů · 9×9 m · 1 m</div>
+      </div>
+
+      <!-- Panel 2: Natočení (±5°) a posun celého gridu -->
+      <div id="drawer-tune" class="drawer">
+        <button class="step-btn" id="rot-m5" type="button">−5°</button>
+        <span class="val-box" id="yaw-val">0°</span>
+        <button class="step-btn" id="rot-p5" type="button">+5°</button>
+
+        <button class="step-btn" id="shift-x-m" type="button">X −0,5m</button>
+        <button class="step-btn" id="shift-x-p" type="button">X +0,5m</button>
+        <button class="step-btn" id="shift-y-m" type="button">Y −0,5m</button>
+        <button class="step-btn" id="shift-y-p" type="button">Y +0,5m</button>
+      </div>
+
+      <!-- Hlavní kompaktní lišta -->
+      <div id="main-bar">
+        <button id="start-btn" class="bar-btn" disabled type="button">Spustit AR</button>
+        <button id="toggle-grid-btn" class="bar-btn" type="button">Mřížka</button>
+        <button id="toggle-tune-btn" class="bar-btn" type="button">Ladění</button>
+        <button id="reset-btn" class="bar-btn" type="button">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+
+    const statusEl = document.getElementById('status');
+    const magStripEl = document.getElementById('mag-strip');
+    const magTextEl = document.getElementById('mag-text');
+    const magDeltaEl = document.getElementById('mag-delta');
+
+    const startBtn = document.getElementById('start-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const orthoBtn = document.getElementById('ortho-btn');
+    const toggleGridBtn = document.getElementById('toggle-grid-btn');
+    const toggleTuneBtn = document.getElementById('toggle-tune-btn');
+
+    const drawerGrid = document.getElementById('drawer-grid');
+    const drawerTune = document.getElementById('drawer-tune');
+    const yawValEl = document.getElementById('yaw-val');
+    const colsValEl = document.getElementById('cols-val');
+    const rowsValEl = document.getElementById('rows-val');
+    const totalInfoEl = document.getElementById('total-info');
+    const uiRoot = document.getElementById('ui');
+
+    let gridCols = 10;
+    let gridRows = 10;
+    let forceOrtho90 = true;
+    const SPACING_M = 1.0;
+
+    let extraYawDeg = 0;
+    const extraOffset = new THREE.Vector3(0, 0, 0);
+
+    let xrSession = null;
+    let referenceSpace = null;
+    let viewerSpace = null;
+    let hitTestSource = null;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    const ringGeo = new THREE.RingGeometry(0.13, 0.18, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide });
+    const reticle = new THREE.Mesh(ringGeo, ringMat);
+    reticle.matrixAutoUpdate = false;
+    reticle.visible = false;
+    scene.add(reticle);
+
+    const markersGroup = new THREE.Group();
+    const gridGroup = new THREE.Group();
+    scene.add(markersGroup);
+    scene.add(gridGroup);
+
+    const points = [];
+    let reticleVisible = false;
+    const reticlePos = new THREE.Vector3();
+
+    // --- Bezpečný magnetometr (nikdy neshodí aplikaci) ---
+    let baselineMag = null;
+    const magSamples = [];
+
+    function setMagState(cls, text, deltaText = '') {
+      magStripEl.className = cls;
+      magTextEl.textContent = text;
+      magDeltaEl.textContent = deltaText;
+    }
+
+    function handleMagReading(uT) {
+      if (typeof uT !== 'number' || Number.isNaN(uT) || !Number.isFinite(uT)) {
+        setMagState('mag-na', 'Magnetometr: neplatná data senzoru');
+        return;
+      }
+
+      magSamples.push(uT);
+      if (magSamples.length > 25) magSamples.shift();
+
+      if (baselineMag === null && magSamples.length >= 5) {
+        baselineMag = magSamples.reduce((a, b) => a + b, 0) / magSamples.length;
+      }
+
+      const diff = baselineMag !== null ? Math.abs(uT - baselineMag) : 0;
+      const pct = baselineMag && baselineMag > 1 ? Math.round((diff / baselineMag) * 100) : 0;
+
+      if (baselineMag === null) {
+        setMagState('mag-ok', `Mag: ${uT.toFixed(1)} µT`, 'kalibruji základ...');
+      } else if (diff < 12 && pct < 25) {
+        setMagState('mag-ok', `Mag: ${uT.toFixed(1)} µT (klid)`, `základ ~${baselineMag.toFixed(0)} µT`);
+      } else if (diff < 30 && pct < 60) {
+        setMagState('mag-warn', `Mag: ${uT.toFixed(1)} µT (mírná odchylka)`, `+${diff.toFixed(0)} µT (${pct}%)`);
+      } else {
+        setMagState('mag-alert', `Mag: ${uT.toFixed(1)} µT (anomálie / kov/beton!)`, `+${diff.toFixed(0)} µT (${pct}%)`);
+      }
+    }
+
+    function initMagnetometerSafe() {
+      try {
+        if ('Magnetometer' in window) {
+          const sensor = new window.Magnetometer({ frequency: 10 });
+          sensor.addEventListener('reading', () => {
+            const { x, y, z } = sensor;
+            if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
+              const mag = Math.hypot(x, y, z);
+              handleMagReading(mag);
+            }
+          });
+          sensor.addEventListener('error', (event) => {
+            const reason = event?.error?.name || event?.message || 'přístup zamítnut / nedostupný';
+            setMagState('mag-na', `Magnetometr nedostupný (${reason})`);
+          });
+          sensor.start();
+          return;
+        }
+      } catch (err) {
+        setMagState('mag-na', `Magnetometr chyba: ${err?.message || 'nepodporováno'}`);
+        return;
+      }
+
+      setMagState('mag-na', 'Magnetometr: prohlížeč nenabízí Sensor API (vhodné pro .apk)');
+    }
+
+    // --- Přepínání panelů ---
+    function toggleDrawer(targetDrawer, targetBtn) {
+      const willOpen = !targetDrawer.classList.contains('open');
+      drawerGrid.classList.remove('open');
+      drawerTune.classList.remove('open');
+      toggleGridBtn.classList.remove('active');
+      toggleTuneBtn.classList.remove('active');
+
+      if (willOpen) {
+        targetDrawer.classList.add('open');
+        targetBtn.classList.add('active');
+      }
+    }
+
+    toggleGridBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDrawer(drawerGrid, toggleGridBtn);
+    });
+
+    toggleTuneBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDrawer(drawerTune, toggleTuneBtn);
+    });
+
+    function updateYawUI() {
+      const normalized = ((extraYawDeg % 360) + 360) % 360;
+      const signed = normalized > 180 ? normalized - 360 : normalized;
+      yawValEl.textContent = `${signed > 0 ? '+' : ''}${Math.round(signed)}°`;
+    }
+
+    function updateOrthoButtonUI() {
+      if (forceOrtho90) {
+        orthoBtn.textContent = '90°: ZAP';
+        orthoBtn.classList.remove('off');
+      } else {
+        orthoBtn.textContent = '90°: VYP';
+        orthoBtn.classList.add('off');
+      }
+    }
+
+    function updateConfigUI() {
+      colsValEl.textContent = String(gridCols);
+      rowsValEl.textContent = String(gridRows);
+      const total = gridCols * gridRows;
+      const spanX = (gridCols - 1) * SPACING_M;
+      const spanY = (gridRows - 1) * SPACING_M;
+      totalInfoEl.textContent = `${total} dronů · ${spanX}×${spanY} m · rozestup 1 m`;
+      if (points.length === 3) {
+        rebuildSceneFromPoints();
+        updateStatusText();
+      }
+    }
+
+    function changeAxis(axis, delta) {
+      if (axis === 'x') {
+        gridCols = Math.max(1, Math.min(50, gridCols + delta));
+      } else {
+        gridRows = Math.max(1, Math.min(50, gridRows + delta));
+      }
+      updateConfigUI();
+    }
+
+    function rotateGrid(deg) {
+      if (points.length < 3) return;
+      extraYawDeg += deg;
+      updateYawUI();
+      rebuildSceneFromPoints();
+      updateStatusText();
+    }
+
+    function shiftGrid(axis, meters) {
+      if (points.length < 3) return;
+      const axes = computeBaseAxes(points[0], points[1], points[2]);
+      if (!axes) return;
+      const yawRad = THREE.MathUtils.degToRad(extraYawDeg);
+      const dirX = axes.dirX.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad).normalize();
+      const dirY = axes.dirY.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), yawRad).normalize();
+
+      if (axis === 'x') {
+        extraOffset.addScaledVector(dirX, meters);
+      } else {
+        extraOffset.addScaledVector(dirY, meters);
+      }
+      rebuildSceneFromPoints();
+      updateStatusText();
+    }
+
+    document.getElementById('x-minus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('x', -1); });
+    document.getElementById('x-plus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('x', 1); });
+    document.getElementById('y-minus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', -1); });
+    document.getElementById('y-plus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', 1); });
+
+    document.getElementById('rot-m5').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(-5); });
+    document.getElementById('rot-p5').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(5); });
+
+    document.getElementById('shift-x-m').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('x', -0.5); });
+    document.getElementById('shift-x-p').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('x', 0.5); });
+    document.getElementById('shift-y-m').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('y', -0.5); });
+    document.getElementById('shift-y-p').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('y', 0.5); });
+
+    orthoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      forceOrtho90 = !forceOrtho90;
+      updateOrthoButtonUI();
+      if (points.length === 3) {
+        rebuildSceneFromPoints();
+        updateStatusText();
+      }
+    });
+
+    function updateStatusText() {
+      if (!xrSession) return;
+      if (points.length === 0) {
+        statusEl.style.borderLeftColor = '#00e5ff';
+        statusEl.textContent = reticleVisible
+          ? '1/3: Projeď terén kvůli měřítku, pak klepni pro ROH (0,0).'
+          : '1/3: Hledám zem – pomalu projeď kamerou prostor kolem sebe.';
+      } else if (points.length === 1) {
+        statusEl.style.borderLeftColor = '#00e676';
+        statusEl.textContent = '2/3: Zaměř směr OSY X a klepni na displej.';
+      } else if (points.length === 2) {
+        statusEl.style.borderLeftColor = '#ffab00';
+        statusEl.textContent = '3/3: Klepni na stranu OSY Y (úhel se srovná na 90°).';
+      } else {
+        statusEl.style.borderLeftColor = '#29b6f6';
+        statusEl.textContent = `Grid ${gridCols}×${gridRows} · natočení ${yawValEl.textContent} · otevři Ladění pro úpravy.`;
+      }
+    }
+
+    function createLabelSprite(text, bgColor, textColor = '#081014') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(8, 8, canvas.width - 16, canvas.height - 16, 20);
+      ctx.fill();
+
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.needsUpdate = true;
+
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(0.55, 0.165, 1);
+      return sprite;
+    }
+
+    function addMarker(pos, colorHex, labelText, labelBg, labelTextColor) {
+      const geo = new THREE.CylinderGeometry(0.09, 0.09, 0.03, 24);
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos);
+      markersGroup.add(mesh);
+
+      const sprite = createLabelSprite(labelText, labelBg, labelTextColor);
+      sprite.position.copy(pos).add(new THREE.Vector3(0, 0.22, 0));
+      markersGroup.add(sprite);
+    }
+
+    function computeBaseAxes(p0, p1, p2) {
+      const dirX = new THREE.Vector3().subVectors(p1, p0);
+      dirX.y = 0;
+      if (dirX.lengthSq() < 0.0001) return null;
+      dirX.normalize();
+
+      const rawY = new THREE.Vector3().subVectors(p2, p0);
+      rawY.y = 0;
+      if (rawY.lengthSq() < 0.0001) return null;
+
+      let dirY;
+      if (forceOrtho90) {
+        const perpA = new THREE.Vector3(-dirX.z, 0, dirX.x).normalize();
+        const perpB = new THREE.Vector3(dirX.z, 0, -dirX.x).normalize();
+        dirY = rawY.dot(perpA) >= rawY.dot(perpB) ? perpA : perpB;
+      } else {
+        dirY = rawY.clone().normalize();
+      }
+
+      return { dirX, dirY };
+    }
+
+    function rebuildSceneFromPoints() {
+      markersGroup.clear();
+      gridGroup.clear();
+      if (points.length === 0) return;
+
+      const baseP0 = points[0].clone().add(extraOffset);
+      addMarker(baseP0, 0x00e5ff, 'ROH (0,0)', '#00e5ff', '#05151a');
+
+      if (points.length < 2) return;
+      const axes = points.length >= 3 ? computeBaseAxes(points[0], points[1], points[2]) : null;
+      const yawRad = THREE.MathUtils.degToRad(extraYawDeg);
+      const upVec = new THREE.Vector3(0, 1, 0);
+
+      let dirX;
+      if (axes) {
+        dirX = axes.dirX.clone().applyAxisAngle(upVec, yawRad).normalize();
+      } else {
+        dirX = new THREE.Vector3().subVectors(points[1], points[0]);
+        dirX.y = 0;
+        if (dirX.lengthSq() < 0.0001) dirX.set(1, 0, 0);
+        dirX.normalize().applyAxisAngle(upVec, yawRad).normalize();
+      }
+
+      const distX = Math.max(0.5, points[0].distanceTo(points[1]));
+      const markerXPos = baseP0.clone().addScaledVector(dirX, distX);
+      addMarker(markerXPos, 0x00e676, 'OSA X →', '#00e676', '#051a0d');
+
+      if (points.length < 3 || !axes) return;
+      const dirY = axes.dirY.clone().applyAxisAngle(upVec, yawRad).normalize();
+      const distY = Math.max(0.5, points[0].distanceTo(points[2]));
+      const markerYPos = baseP0.clone().addScaledVector(dirY, distY);
+      addMarker(markerYPos, 0xffab00, 'OSA Y ↑', '#ffab00', '#1a1100');
+
+      const dotGeo = new THREE.CircleGeometry(0.065, 14);
+      dotGeo.rotateX(-Math.PI / 2);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0x29b6f6, side: THREE.DoubleSide });
+      const cornerEndMat = new THREE.MeshBasicMaterial({ color: 0xff5252, side: THREE.DoubleSide });
+
+      for (let ix = 0; ix < gridCols; ix++) {
+        for (let iy = 0; iy < gridRows; iy++) {
+          const pos = new THREE.Vector3()
+            .copy(baseP0)
+            .addScaledVector(dirX, ix * SPACING_M)
+            .addScaledVector(dirY, iy * SPACING_M);
+          pos.y = baseP0.y + 0.006;
+
+          const isFarCorner = (ix === gridCols - 1 && iy === gridRows - 1 && (gridCols > 1 || gridRows > 1));
+          const dot = new THREE.Mesh(dotGeo, isFarCorner ? cornerEndMat : dotMat);
+          dot.position.copy(pos);
+          gridGroup.add(dot);
+        }
+      }
+
+      const maxX = Math.max(0.5, (gridCols - 1) * SPACING_M);
+      const maxY = Math.max(0.5, (gridRows - 1) * SPACING_M);
+
+      const linePointsX = [
+        baseP0.clone().add(new THREE.Vector3(0, 0.012, 0)),
+        baseP0.clone().addScaledVector(dirX, maxX).add(new THREE.Vector3(0, 0.012, 0))
+      ];
+      gridGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(linePointsX),
+        new THREE.LineBasicMaterial({ color: 0x00e676 })
+      ));
+
+      const linePointsY = [
+        baseP0.clone().add(new THREE.Vector3(0, 0.012, 0)),
+        baseP0.clone().addScaledVector(dirY, maxY).add(new THREE.Vector3(0, 0.012, 0))
+      ];
+      gridGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(linePointsY),
+        new THREE.LineBasicMaterial({ color: 0xffab00 })
+      ));
+
+      if (gridCols > 1 && gridRows > 1) {
+        const c10 = baseP0.clone().addScaledVector(dirX, (gridCols - 1) * SPACING_M).add(new THREE.Vector3(0, 0.012, 0));
+        const c01 = baseP0.clone().addScaledVector(dirY, (gridRows - 1) * SPACING_M).add(new THREE.Vector3(0, 0.012, 0));
+        const c11 = baseP0.clone()
+          .addScaledVector(dirX, (gridCols - 1) * SPACING_M)
+          .addScaledVector(dirY, (gridRows - 1) * SPACING_M)
+          .add(new THREE.Vector3(0, 0.012, 0));
+
+        const outerGeo = new THREE.BufferGeometry().setFromPoints([c10, c11, c01]);
+        gridGroup.add(new THREE.Line(
+          outerGeo,
+          new THREE.LineBasicMaterial({ color: 0x80d8ff })
+        ));
+      }
+    }
+
+    function resetPoints() {
+      points.length = 0;
+      extraYawDeg = 0;
+      extraOffset.set(0, 0, 0);
+      updateYawUI();
+      markersGroup.clear();
+      gridGroup.clear();
+      updateStatusText();
+    }
+
+    function placePointFromCurrentState() {
+      if (!xrSession || points.length >= 3) return;
+
+      let pt;
+      if (reticleVisible) {
+        pt = reticlePos.clone();
+      } else {
+        pt = new THREE.Vector3(0, -0.5, -1.5).applyMatrix4(camera.matrixWorld);
+      }
+
+      points.push(pt);
+      if (points.length === 3) {
+        drawerTune.classList.add('open');
+        toggleTuneBtn.classList.add('active');
+      }
+      rebuildSceneFromPoints();
+      updateStatusText();
+    }
+
+    async function checkSupport() {
+      if (!navigator.xr) {
+        statusEl.textContent = 'WebXR není v tomto prohlížeči dostupné.';
+        return;
+      }
+      const supported = await navigator.xr.isSessionSupported('immersive-ar');
+      if (supported) {
+        statusEl.textContent = 'AR je připravené. Spusť kameru.';
+        startBtn.disabled = false;
+      } else {
+        statusEl.textContent = 'Režim immersive-ar není podporován.';
+      }
+    }
+
+    async function startAR() {
+      if (xrSession) return;
+
+      xrSession = await navigator.xr.requestSession('immersive-ar', {
+        optionalFeatures: ['hit-test', 'local-floor', 'dom-overlay'],
+        domOverlay: { root: uiRoot }
+      });
+
+      renderer.xr.setReferenceSpaceType('local');
+      await renderer.xr.setSession(xrSession);
+
+      referenceSpace = await xrSession.requestReferenceSpace('local');
+      viewerSpace = await xrSession.requestReferenceSpace('viewer');
+
+      if (typeof xrSession.requestHitTestSource === 'function') {
+        hitTestSource = await xrSession.requestHitTestSource({ space: viewerSpace });
+      }
+
+      startBtn.style.display = 'none';
+      resetBtn.style.display = 'inline-block';
+      resetPoints();
+
+      xrSession.addEventListener('select', placePointFromCurrentState);
+
+      xrSession.addEventListener('end', () => {
+        xrSession.removeEventListener('select', placePointFromCurrentState);
+        xrSession = null;
+        hitTestSource = null;
+        reticle.visible = false;
+        reticleVisible = false;
+        drawerTune.classList.remove('open');
+        toggleTuneBtn.classList.remove('active');
+        startBtn.style.display = 'inline-block';
+        resetBtn.style.display = 'none';
+        statusEl.textContent = 'AR relace ukončena.';
+      });
+
+      renderer.setAnimationLoop((timestamp, frame) => {
+        if (frame && hitTestSource && referenceSpace) {
+          const hitTestResults = frame.getHitTestResults(hitTestSource);
+          if (hitTestResults.length > 0) {
+            const pose = hitTestResults[0].getPose(referenceSpace);
+            if (pose) {
+              reticle.visible = true;
+              reticleVisible = true;
+              reticle.matrix.fromArray(pose.transform.matrix);
+              reticlePos.setFromMatrixPosition(reticle.matrix);
+            }
+          } else {
+            reticle.visible = false;
+            reticleVisible = false;
+          }
+          updateStatusText();
+        }
+        renderer.render(scene, camera);
+      });
+    }
+
+    startBtn.addEventListener('click', () => {
+      startAR().catch((err) => {
+        statusEl.textContent = 'Chyba při spuštění AR: ' + err.message;
+      });
+    });
+
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetPoints();
+    });
+
+    window.addEventListener('resize', () => {
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    updateYawUI();
+    updateOrthoButtonUI();
+    updateConfigUI();
+    initMagnetometerSafe();
+    checkSupport();
+  </script>
+</body>
+</html>
