@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Drone Grid AR – Natočení a posun</title>
+  <title>Drone Grid AR – Test UI & Magnetometr</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       overflow: hidden;
@@ -19,73 +20,81 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 12px;
+      padding: 10px;
       z-index: 9999;
     }
     #top-bar {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      max-width: 95vw;
+      gap: 6px;
+      max-width: 100%;
     }
-    #status {
-      background: rgba(0, 0, 0, 0.82);
-      padding: 10px 14px;
+    .info-strip {
+      background: rgba(12, 15, 19, 0.86);
+      backdrop-filter: blur(6px);
+      padding: 8px 12px;
       border-radius: 10px;
-      font-size: 14px;
-      line-height: 1.38;
+      font-size: 13px;
+      line-height: 1.35;
       border-left: 4px solid #00e676;
     }
+    #mag-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(12, 15, 19, 0.86);
+      backdrop-filter: blur(6px);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      border-left: 4px solid #64b5f6;
+      font-variant-numeric: tabular-nums;
+    }
+    .mag-ok { border-left-color: #00e676 !important; color: #b9f6ca; }
+    .mag-warn { border-left-color: #ffab00 !important; color: #ffe57f; }
+    .mag-alert { border-left-color: #ff5252 !important; color: #ff8a80; }
+    .mag-na { border-left-color: #90a4ae !important; color: #cfd8dc; }
+
     #bottom-panel {
       display: flex;
       flex-direction: column;
       gap: 8px;
       align-items: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       pointer-events: none;
     }
-    .panel-box {
+    .drawer {
+      display: none;
       pointer-events: auto;
-      background: rgba(15, 18, 22, 0.9);
+      background: rgba(15, 18, 22, 0.92);
       backdrop-filter: blur(6px);
-      padding: 9px 12px;
+      padding: 9px 11px;
       border-radius: 12px;
-      display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 8px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       max-width: 96vw;
     }
-    #transform-panel {
-      display: none;
-    }
-    .group-label {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: #90caf9;
+    .drawer.open {
+      display: flex;
     }
     .axis-control {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 4px;
       font-size: 13px;
       font-weight: 600;
     }
-    .label-x {
-      color: #00e676;
-    }
-    .label-y {
-      color: #ffab00;
-    }
+    .label-x { color: #00e676; }
+    .label-y { color: #ffab00; }
     .step-btn {
       min-width: 34px;
       height: 34px;
       padding: 0 8px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       border-radius: 8px;
       background: #2a313b;
@@ -96,52 +105,62 @@
       justify-content: center;
       cursor: pointer;
     }
-    .step-btn:active {
-      background: #3e4856;
-    }
+    .step-btn:active { background: #3e4856; }
     .val-box {
-      min-width: 26px;
+      min-width: 28px;
       text-align: center;
       font-variant-numeric: tabular-nums;
-      font-size: 14px;
+      font-size: 13px;
+      font-weight: 700;
     }
-    #ortho-btn {
-      padding: 7px 11px;
+    .mini-toggle {
+      padding: 7px 10px;
       font-size: 12px;
       font-weight: 700;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.2);
       background: #00b0ff;
       color: #05131a;
       cursor: pointer;
     }
-    #ortho-btn.off {
+    .mini-toggle.off {
       background: #2a313b;
       color: #cfd8dc;
     }
     #total-info {
+      width: 100%;
+      text-align: center;
       font-size: 12px;
       color: #cfd8dc;
       font-variant-numeric: tabular-nums;
     }
-    #controls {
+    #main-bar {
       display: flex;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
       justify-content: center;
       pointer-events: none;
     }
-    button.main-btn {
+    button.bar-btn {
       pointer-events: auto;
-      padding: 12px 18px;
-      font-size: 15px;
+      padding: 11px 14px;
+      font-size: 14px;
       font-weight: 600;
       border: none;
-      border-radius: 12px;
+      border-radius: 11px;
       cursor: pointer;
+      background: #262d37;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+    button.bar-btn.active {
+      background: #1565c0;
+      border-color: #64b5f6;
     }
     #start-btn {
       background: #00c853;
       color: #08150c;
+      border: none;
     }
     #start-btn:disabled {
       background: #555;
@@ -149,8 +168,9 @@
       cursor: not-allowed;
     }
     #reset-btn {
-      background: #ff5252;
+      background: #d32f2f;
       color: #fff;
+      border: none;
       display: none;
     }
   </style>
@@ -158,45 +178,50 @@
 <body>
   <div id="ui">
     <div id="top-bar">
-      <div id="status">Kontroluji podporu WebXR AR...</div>
+      <div id="status" class="info-strip">Kontroluji podporu WebXR AR...</div>
+      <div id="mag-strip" class="mag-na">
+        <span id="mag-text">Magnetometr: inicializuji...</span>
+        <span id="mag-delta"></span>
+      </div>
     </div>
 
     <div id="bottom-panel">
-      <div id="transform-panel" class="panel-box">
-        <span class="group-label">Otočit kolem rohu:</span>
-        <button class="step-btn" id="rot-m15" type="button">−15°</button>
+      <!-- Panel 1: Rozměry a kolmice -->
+      <div id="drawer-grid" class="drawer">
+        <div class="axis-control">
+          <span class="label-x">X:</span>
+          <button class="step-btn" id="x-minus" type="button">−</button>
+          <span class="val-box" id="cols-val">10</span>
+          <button class="step-btn" id="x-plus" type="button">+</button>
+        </div>
+        <div class="axis-control">
+          <span class="label-y">Y:</span>
+          <button class="step-btn" id="y-minus" type="button">−</button>
+          <span class="val-box" id="rows-val">10</span>
+          <button class="step-btn" id="y-plus" type="button">+</button>
+        </div>
+        <button id="ortho-btn" class="mini-toggle" type="button">90°: ZAP</button>
+        <div id="total-info">100 dronů · 9×9 m · 1 m</div>
+      </div>
+
+      <!-- Panel 2: Natočení (±5°) a posun celého gridu -->
+      <div id="drawer-tune" class="drawer">
         <button class="step-btn" id="rot-m5" type="button">−5°</button>
         <span class="val-box" id="yaw-val">0°</span>
         <button class="step-btn" id="rot-p5" type="button">+5°</button>
-        <button class="step-btn" id="rot-p15" type="button">+15°</button>
 
-        <span class="group-label">Posun:</span>
         <button class="step-btn" id="shift-x-m" type="button">X −0,5m</button>
         <button class="step-btn" id="shift-x-p" type="button">X +0,5m</button>
         <button class="step-btn" id="shift-y-m" type="button">Y −0,5m</button>
         <button class="step-btn" id="shift-y-p" type="button">Y +0,5m</button>
       </div>
 
-      <div id="grid-config" class="panel-box">
-        <div class="axis-control">
-          <span class="label-x">Osa X:</span>
-          <button class="step-btn" id="x-minus" type="button">−</button>
-          <span class="val-box" id="cols-val">10</span>
-          <button class="step-btn" id="x-plus" type="button">+</button>
-        </div>
-        <div class="axis-control">
-          <span class="label-y">Osa Y:</span>
-          <button class="step-btn" id="y-minus" type="button">−</button>
-          <span class="val-box" id="rows-val">10</span>
-          <button class="step-btn" id="y-plus" type="button">+</button>
-        </div>
-        <button id="ortho-btn" type="button">Pravý úhel 90°: ZAP</button>
-        <div id="total-info">100 dronů · 9×9 m · rozestup 1 m</div>
-      </div>
-
-      <div id="controls">
-        <button id="start-btn" class="main-btn" disabled type="button">Spustit AR kameru</button>
-        <button id="reset-btn" class="main-btn" type="button">Reset bodů</button>
+      <!-- Hlavní kompaktní lišta -->
+      <div id="main-bar">
+        <button id="start-btn" class="bar-btn" disabled type="button">Spustit AR</button>
+        <button id="toggle-grid-btn" class="bar-btn" type="button">Mřížka</button>
+        <button id="toggle-tune-btn" class="bar-btn" type="button">Ladění</button>
+        <button id="reset-btn" class="bar-btn" type="button">Reset</button>
       </div>
     </div>
   </div>
@@ -205,23 +230,29 @@
     import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
 
     const statusEl = document.getElementById('status');
+    const magStripEl = document.getElementById('mag-strip');
+    const magTextEl = document.getElementById('mag-text');
+    const magDeltaEl = document.getElementById('mag-delta');
+
     const startBtn = document.getElementById('start-btn');
     const resetBtn = document.getElementById('reset-btn');
     const orthoBtn = document.getElementById('ortho-btn');
-    const transformPanel = document.getElementById('transform-panel');
-    const yawValEl = document.getElementById('yaw-val');
-    const uiRoot = document.getElementById('ui');
+    const toggleGridBtn = document.getElementById('toggle-grid-btn');
+    const toggleTuneBtn = document.getElementById('toggle-tune-btn');
 
+    const drawerGrid = document.getElementById('drawer-grid');
+    const drawerTune = document.getElementById('drawer-tune');
+    const yawValEl = document.getElementById('yaw-val');
     const colsValEl = document.getElementById('cols-val');
     const rowsValEl = document.getElementById('rows-val');
     const totalInfoEl = document.getElementById('total-info');
+    const uiRoot = document.getElementById('ui');
 
     let gridCols = 10;
     let gridRows = 10;
     let forceOrtho90 = true;
     const SPACING_M = 1.0;
 
-    // Dodatečné natočení a posun celého gridu po položení 3 bodů
     let extraYawDeg = 0;
     const extraOffset = new THREE.Vector3(0, 0, 0);
 
@@ -239,7 +270,6 @@
     renderer.xr.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    // Zaměřovací kroužek
     const ringGeo = new THREE.RingGeometry(0.13, 0.18, 32);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide });
@@ -257,6 +287,93 @@
     let reticleVisible = false;
     const reticlePos = new THREE.Vector3();
 
+    // --- Bezpečný magnetometr (nikdy neshodí aplikaci) ---
+    let baselineMag = null;
+    const magSamples = [];
+
+    function setMagState(cls, text, deltaText = '') {
+      magStripEl.className = cls;
+      magTextEl.textContent = text;
+      magDeltaEl.textContent = deltaText;
+    }
+
+    function handleMagReading(uT) {
+      if (typeof uT !== 'number' || Number.isNaN(uT) || !Number.isFinite(uT)) {
+        setMagState('mag-na', 'Magnetometr: neplatná data senzoru');
+        return;
+      }
+
+      magSamples.push(uT);
+      if (magSamples.length > 25) magSamples.shift();
+
+      if (baselineMag === null && magSamples.length >= 5) {
+        baselineMag = magSamples.reduce((a, b) => a + b, 0) / magSamples.length;
+      }
+
+      const diff = baselineMag !== null ? Math.abs(uT - baselineMag) : 0;
+      const pct = baselineMag && baselineMag > 1 ? Math.round((diff / baselineMag) * 100) : 0;
+
+      if (baselineMag === null) {
+        setMagState('mag-ok', `Mag: ${uT.toFixed(1)} µT`, 'kalibruji základ...');
+      } else if (diff < 12 && pct < 25) {
+        setMagState('mag-ok', `Mag: ${uT.toFixed(1)} µT (klid)`, `základ ~${baselineMag.toFixed(0)} µT`);
+      } else if (diff < 30 && pct < 60) {
+        setMagState('mag-warn', `Mag: ${uT.toFixed(1)} µT (mírná odchylka)`, `+${diff.toFixed(0)} µT (${pct}%)`);
+      } else {
+        setMagState('mag-alert', `Mag: ${uT.toFixed(1)} µT (anomálie / kov/beton!)`, `+${diff.toFixed(0)} µT (${pct}%)`);
+      }
+    }
+
+    function initMagnetometerSafe() {
+      try {
+        if ('Magnetometer' in window) {
+          const sensor = new window.Magnetometer({ frequency: 10 });
+          sensor.addEventListener('reading', () => {
+            const { x, y, z } = sensor;
+            if (typeof x === 'number' && typeof y === 'number' && typeof z === 'number') {
+              const mag = Math.hypot(x, y, z);
+              handleMagReading(mag);
+            }
+          });
+          sensor.addEventListener('error', (event) => {
+            const reason = event?.error?.name || event?.message || 'přístup zamítnut / nedostupný';
+            setMagState('mag-na', `Magnetometr nedostupný (${reason})`);
+          });
+          sensor.start();
+          return;
+        }
+      } catch (err) {
+        setMagState('mag-na', `Magnetometr chyba: ${err?.message || 'nepodporováno'}`);
+        return;
+      }
+
+      setMagState('mag-na', 'Magnetometr: prohlížeč nenabízí Sensor API (vhodné pro .apk)');
+    }
+
+    // --- Přepínání panelů ---
+    function toggleDrawer(targetDrawer, targetBtn) {
+      const willOpen = !targetDrawer.classList.contains('open');
+      drawerGrid.classList.remove('open');
+      drawerTune.classList.remove('open');
+      toggleGridBtn.classList.remove('active');
+      toggleTuneBtn.classList.remove('active');
+
+      if (willOpen) {
+        targetDrawer.classList.add('open');
+        targetBtn.classList.add('active');
+      }
+    }
+
+    toggleGridBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDrawer(drawerGrid, toggleGridBtn);
+    });
+
+    toggleTuneBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDrawer(drawerTune, toggleTuneBtn);
+    });
+
     function updateYawUI() {
       const normalized = ((extraYawDeg % 360) + 360) % 360;
       const signed = normalized > 180 ? normalized - 360 : normalized;
@@ -265,10 +382,10 @@
 
     function updateOrthoButtonUI() {
       if (forceOrtho90) {
-        orthoBtn.textContent = 'Pravý úhel 90°: ZAP';
+        orthoBtn.textContent = '90°: ZAP';
         orthoBtn.classList.remove('off');
       } else {
-        orthoBtn.textContent = 'Pravý úhel 90°: VYP';
+        orthoBtn.textContent = '90°: VYP';
         orthoBtn.classList.add('off');
       }
     }
@@ -325,10 +442,8 @@
     document.getElementById('y-minus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', -1); });
     document.getElementById('y-plus').addEventListener('click', (e) => { e.stopPropagation(); changeAxis('y', 1); });
 
-    document.getElementById('rot-m15').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(-15); });
     document.getElementById('rot-m5').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(-5); });
     document.getElementById('rot-p5').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(5); });
-    document.getElementById('rot-p15').addEventListener('click', (e) => { e.stopPropagation(); rotateGrid(15); });
 
     document.getElementById('shift-x-m').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('x', -0.5); });
     document.getElementById('shift-x-p').addEventListener('click', (e) => { e.stopPropagation(); shiftGrid('x', 0.5); });
@@ -350,22 +465,17 @@
       if (points.length === 0) {
         statusEl.style.borderLeftColor = '#00e5ff';
         statusEl.textContent = reticleVisible
-          ? '1/3: Projeď chvíli terén kvůli měřítku, pak klepnutím ulož ROH (0,0).'
+          ? '1/3: Projeď terén kvůli měřítku, pak klepni pro ROH (0,0).'
           : '1/3: Hledám zem – pomalu projeď kamerou prostor kolem sebe.';
       } else if (points.length === 1) {
         statusEl.style.borderLeftColor = '#00e676';
-        statusEl.textContent = reticleVisible
-          ? '2/3: Zaměř směr OSY X (zelená) a klepni na displej.'
-          : '2/3: ROH uložen. Namiř po směru OSY X a klepni.';
+        statusEl.textContent = '2/3: Zaměř směr OSY X a klepni na displej.';
       } else if (points.length === 2) {
         statusEl.style.borderLeftColor = '#ffab00';
-        statusEl.textContent = reticleVisible
-          ? '3/3: Klepni na stranu OSY Y (oranžová) – úhel se srovná na 90°.'
-          : '3/3: OSA X uložena. Klepni na stranu, kam má jít OSA Y.';
+        statusEl.textContent = '3/3: Klepni na stranu OSY Y (úhel se srovná na 90°).';
       } else {
-        const modeLabel = forceOrtho90 ? '90° kolmice' : 'volný úhel';
         statusEl.style.borderLeftColor = '#29b6f6';
-        statusEl.textContent = `Grid ${gridCols}×${gridRows} · ${modeLabel} · natočení ${yawValEl.textContent}. Dolaď dole nebo dej Reset.`;
+        statusEl.textContent = `Grid ${gridCols}×${gridRows} · natočení ${yawValEl.textContent} · otevři Ladění pro úpravy.`;
       }
     }
 
@@ -527,7 +637,6 @@
       points.length = 0;
       extraYawDeg = 0;
       extraOffset.set(0, 0, 0);
-      transformPanel.style.display = 'none';
       updateYawUI();
       markersGroup.clear();
       gridGroup.clear();
@@ -546,7 +655,8 @@
 
       points.push(pt);
       if (points.length === 3) {
-        transformPanel.style.display = 'flex';
+        drawerTune.classList.add('open');
+        toggleTuneBtn.classList.add('active');
       }
       rebuildSceneFromPoints();
       updateStatusText();
@@ -559,7 +669,7 @@
       }
       const supported = await navigator.xr.isSessionSupported('immersive-ar');
       if (supported) {
-        statusEl.textContent = 'AR je připravené. Nastav rozměr mřížky a spusť kameru.';
+        statusEl.textContent = 'AR je připravené. Spusť kameru.';
         startBtn.disabled = false;
       } else {
         statusEl.textContent = 'Režim immersive-ar není podporován.';
@@ -596,7 +706,8 @@
         hitTestSource = null;
         reticle.visible = false;
         reticleVisible = false;
-        transformPanel.style.display = 'none';
+        drawerTune.classList.remove('open');
+        toggleTuneBtn.classList.remove('active');
         startBtn.style.display = 'inline-block';
         resetBtn.style.display = 'none';
         statusEl.textContent = 'AR relace ukončena.';
@@ -641,6 +752,7 @@
     updateYawUI();
     updateOrthoButtonUI();
     updateConfigUI();
+    initMagnetometerSafe();
     checkSupport();
   </script>
 </body>
