@@ -227,7 +227,7 @@
   </div>
 
   <script type="module">
-    import * as THREE from 'https://unpkg.com/three@0.169.0/build/three.module.js';
+    import * as THREE from './three.module.js';
 
     const statusEl = document.getElementById('status');
     const magStripEl = document.getElementById('mag-strip');
@@ -287,7 +287,7 @@
     let reticleVisible = false;
     const reticlePos = new THREE.Vector3();
 
-    // --- Bezpečný magnetometr (nikdy neshodí aplikaci) ---
+    // --- Bezpečný magnetometr + most pro nativní Android (.apk) ---
     let baselineMag = null;
     const magSamples = [];
 
@@ -323,6 +323,16 @@
         setMagState('mag-alert', `Mag: ${uT.toFixed(1)} µT (anomálie / kov/beton!)`, `+${diff.toFixed(0)} µT (${pct}%)`);
       }
     }
+
+    window.onNativeMagReading = (payload) => {
+      if (typeof payload === 'number') {
+        handleMagReading(payload);
+      } else if (payload && typeof payload.x === 'number' && typeof payload.y === 'number' && typeof payload.z === 'number') {
+        handleMagReading(Math.hypot(payload.x, payload.y, payload.z));
+      } else {
+        setMagState('mag-na', 'Magnetometr: neočekávaný formát z Androidu');
+      }
+    };
 
     function initMagnetometerSafe() {
       try {
